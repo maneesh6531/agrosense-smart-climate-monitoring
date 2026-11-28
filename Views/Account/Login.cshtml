@@ -8,6 +8,13 @@
 <h1 class="auth-title">Sign in to AgroSense</h1>
 <p class="muted mb-4">Access your smart agriculture climate dashboard, forecasts, and advisories.</p>
 
+@if (string.Equals(Context.Request.Query["expired"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    <div class="alert alert-warning border-0 shadow-sm mb-4" role="alert">
+        Your security session expired. Please sign in again.
+    </div>
+}
+
 @if (TempData["SuccessMessage"] is string successMessage)
 {
     <div class="alert alert-success border-0 shadow-sm mb-4" role="alert">

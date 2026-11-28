@@ -58,27 +58,38 @@ public static class DatabaseConnectionHelper
 
     public static string NormalizeConnectionString(string rawConnectionString)
     {
-        if (!rawConnectionString.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
-            !rawConnectionString.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+        NpgsqlConnectionStringBuilder builder;
+
+        if (rawConnectionString.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+            rawConnectionString.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
         {
-            return rawConnectionString;
+            var uri = new Uri(rawConnectionString);
+            var userInfoParts = uri.UserInfo.Split(':', 2);
+            var username = userInfoParts.Length > 0 ? Uri.UnescapeDataString(userInfoParts[0]) : string.Empty;
+            var password = userInfoParts.Length > 1 ? Uri.UnescapeDataString(userInfoParts[1]) : string.Empty;
+            var database = uri.AbsolutePath.TrimStart('/');
+
+            builder = new NpgsqlConnectionStringBuilder
+            {
+                Host = uri.Host,
+                Port = uri.Port > 0 ? uri.Port : 5432,
+                Database = string.IsNullOrWhiteSpace(database) ? "postgres" : database,
+                Username = username,
+                Password = password,
+                SslMode = SslMode.Require
+            };
+        }
+        else
+        {
+            builder = new NpgsqlConnectionStringBuilder(rawConnectionString);
         }
 
-        var uri = new Uri(rawConnectionString);
-        var userInfoParts = uri.UserInfo.Split(':', 2);
-        var username = userInfoParts.Length > 0 ? Uri.UnescapeDataString(userInfoParts[0]) : string.Empty;
-        var password = userInfoParts.Length > 1 ? Uri.UnescapeDataString(userInfoParts[1]) : string.Empty;
-        var database = uri.AbsolutePath.TrimStart('/');
-
-        var builder = new NpgsqlConnectionStringBuilder
+        // Disable GSSAPI/Kerberos probing unless explicitly requested, avoiding libgssapi_krb5.so.2 warnings on Linux containers
+        if (!rawConnectionString.Contains("Gss Encryption Mode", StringComparison.OrdinalIgnoreCase) &&
+            !rawConnectionString.Contains("GssEncryptionMode", StringComparison.OrdinalIgnoreCase))
         {
-            Host = uri.Host,
-            Port = uri.Port > 0 ? uri.Port : 5432,
-            Database = string.IsNullOrWhiteSpace(database) ? "postgres" : database,
-            Username = username,
-            Password = password,
-            SslMode = SslMode.Require
-        };
+            builder.GssEncryptionMode = GssEncryptionMode.Disable;
+        }
 
         return builder.ConnectionString;
     }

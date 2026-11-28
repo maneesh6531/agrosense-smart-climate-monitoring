@@ -8,6 +8,13 @@
 <h1 class="auth-title">Create your account</h1>
 <p class="muted mb-4">Register to monitor real-time weather, forecasts, and farm advisories.</p>
 
+@if (string.Equals(Context.Request.Query["expired"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    <div class="alert alert-warning border-0 shadow-sm mb-4" role="alert">
+        Your security session expired. Please submit the registration form again.
+    </div>
+}
+
 <form asp-controller="Account" asp-action="Register" method="post" novalidate>
     <input type="hidden" asp-for="ReturnUrl" />
 

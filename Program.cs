@@ -1,4 +1,5 @@
 using ClimateMonitoringSystem.Data;
+using ClimateMonitoringSystem.Filters;
 using ClimateMonitoringSystem.Models;
 using ClimateMonitoringSystem.Services;
 using Microsoft.AspNetCore.DataProtection;
@@ -26,18 +27,19 @@ if (!string.IsNullOrEmpty(port))
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 }
 
-// Ensure DataProtection keys are stored locally within the application directory
-var keysFolder = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys");
-if (!Directory.Exists(keysFolder))
+// Add MVC services with graceful handling for expired/invalid antiforgery tokens
+builder.Services.AddControllersWithViews(options =>
 {
-    try { Directory.CreateDirectory(keysFolder); } catch { }
-}
-builder.Services.AddDataProtection()
-    .PersistKeysToFileSystem(new DirectoryInfo(keysFolder))
-    .SetApplicationName("AgroSense");
+    options.Filters.Add<HandleInvalidAntiforgeryFilter>();
+});
 
-// Add MVC services
-builder.Services.AddControllersWithViews();
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.Name = "AgroSense.Antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+});
 
 // Configure Supabase PostgreSQL with Entity Framework Core
 var supabaseConnectionString = DatabaseConnectionHelper.GetSupabaseConnectionString(builder.Configuration);
@@ -49,6 +51,21 @@ if (string.IsNullOrWhiteSpace(supabaseConnectionString) && !EF.IsDesignTime)
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(supabaseConnectionString ?? "Host=localhost;Database=agrosense_design"));
+
+// Persist Data Protection keys across container restarts and deployments
+var dataProtectionKeysPath = Environment.GetEnvironmentVariable("DATA_PROTECTION_KEYS_PATH");
+var dataProtectionBuilder = builder.Services.AddDataProtection()
+    .SetApplicationName("AgroSense");
+
+if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+{
+    Directory.CreateDirectory(dataProtectionKeysPath);
+    dataProtectionBuilder.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+}
+else
+{
+    dataProtectionBuilder.PersistKeysToDbContext<ApplicationDbContext>();
+}
 
 // Configure ASP.NET Core Identity with secure password & unique email policies
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
