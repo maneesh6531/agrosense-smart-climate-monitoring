@@ -25,3 +25,4 @@ Thumbs.db
 !.env.example
 appsettings.Development.json
 Dockerfile.local
+.vscode
