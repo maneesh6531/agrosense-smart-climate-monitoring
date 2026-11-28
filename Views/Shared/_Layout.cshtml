@@ -3,6 +3,11 @@
     var activeLoc = Model?.Location ?? LocationService.GetCurrentLocation(Context).Location;
     var activeLat = (Model != null ? Model.Latitude : LocationService.GetCurrentLocation(Context).Latitude).ToString(System.Globalization.CultureInfo.InvariantCulture);
     var activeLon = (Model != null ? Model.Longitude : LocationService.GetCurrentLocation(Context).Longitude).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var displayName = User.FindFirst("full_name")?.Value ?? User.Identity?.Name ?? "AgroSense User";
+    var initialsParts = displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    var userInitials = initialsParts.Length >= 2
+        ? $"{char.ToUpperInvariant(initialsParts[0][0])}{char.ToUpperInvariant(initialsParts[1][0])}"
+        : (displayName.Length >= 2 ? displayName.Substring(0, 2).ToUpperInvariant() : "AS");
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -44,7 +49,17 @@
                     <span class="text-success">📍</span> <span class="fw-semibold">@activeLoc</span>
                 </span>
                 <span class="topbar-live"><i></i> Live data</span>
-                <span class="user-avatar" title="AgroSense System">AS</span>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <span class="user-chip d-none d-md-inline-flex align-items-center gap-2" title="@displayName">
+                        <span class="user-avatar">@userInitials</span>
+                        <span class="user-name">@displayName</span>
+                    </span>
+                    <span class="user-avatar d-md-none" title="@displayName">@userInitials</span>
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
+                        <button type="submit" class="logout-btn" title="Sign out of AgroSense">Logout</button>
+                    </form>
+                }
             </div>
         </header>
         <main class="page-content">

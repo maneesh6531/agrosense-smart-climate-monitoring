@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - AgroSense</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="auth-body">
+<div class="auth-shell">
+    <header class="auth-header">
+        <a class="auth-brand" asp-controller="Account" asp-action="Login">
+            <span class="auth-brand-mark">🌱</span>
+            <span>
+                <strong>AgroSense</strong>
+                <small>SMART CLIMATE SYSTEM</small>
+            </span>
+        </a>
+        <span class="live-pill d-none d-sm-inline-block">SMART AGRICULTURE PLATFORM</span>
+    </header>
+
+    <main class="auth-main">
+        <div class="auth-card">
+            @RenderBody()
+        </div>
+    </main>
+
+    <footer class="auth-footer">
+        © @DateTime.Now.Year AgroSense · Smart Climate Monitoring for Agriculture
+    </footer>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

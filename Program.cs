@@ -1,6 +1,10 @@
+using ClimateMonitoringSystem.Data;
+using ClimateMonitoringSystem.Models;
 using ClimateMonitoringSystem.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 // Load environment variables from local .env file if present (for local development)
 LoadDotEnvFile();
@@ -34,6 +38,46 @@ builder.Services.AddDataProtection()
 
 // Add MVC services
 builder.Services.AddControllersWithViews();
+
+// Configure Supabase PostgreSQL with Entity Framework Core
+var supabaseConnectionString = DatabaseConnectionHelper.GetSupabaseConnectionString(builder.Configuration);
+if (string.IsNullOrWhiteSpace(supabaseConnectionString) && !EF.IsDesignTime)
+{
+    throw new InvalidOperationException(
+        "SUPABASE_DB_CONNECTION is not configured. Add it to your .env file for local development or to your environment variables in production.");
+}
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseNpgsql(supabaseConnectionString ?? "Host=localhost;Database=agrosense_design"));
+
+// Configure ASP.NET Core Identity with secure password & unique email policies
+builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
+{
+    options.User.RequireUniqueEmail = true;
+    options.Password.RequiredLength = 8;
+    options.Password.RequireDigit = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireNonAlphanumeric = false;
+    options.SignIn.RequireConfirmedAccount = false;
+})
+.AddEntityFrameworkStores<ApplicationDbContext>()
+.AddDefaultTokenProviders()
+.AddClaimsPrincipalFactory<ApplicationUserClaimsPrincipalFactory>();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.LogoutPath = "/Account/Logout";
+    options.AccessDeniedPath = "/Account/Login";
+    options.Cookie.Name = "AgroSense.Auth";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.IsEssential = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromHours(12);
+    options.SlidingExpiration = true;
+});
 
 // Register in-memory cache for weather & geocoding data
 builder.Services.AddMemoryCache();
@@ -73,6 +117,9 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStaticFiles();
 app.UseRouting();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Enable session state
 app.UseSession();

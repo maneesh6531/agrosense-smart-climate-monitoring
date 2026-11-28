@@ -308,55 +308,74 @@ public static class AppTestRunner
         // 6. MISSING OR INVALID API KEY ERROR HANDLING
         // ==============================================================================
         Console.WriteLine("\n--- 6. Testing Missing / Invalid API Key Error Handling ---");
-        // Test missing key:
-        var emptyConfig = new ConfigurationBuilder().Build();
-        var memoryCacheEmpty = new MemoryCache(new MemoryCacheOptions());
-        var weatherServiceNoKey = new WeatherService(new HttpClient(new MockWeatherApiHttpMessageHandler()), memoryCacheEmpty, emptyConfig, NullLogger<WeatherService>.Instance);
-
-        bool missingKeyCaught = false;
+        var originalWeatherApiKey = Environment.GetEnvironmentVariable("WEATHERAPI_KEY");
         try
         {
-            // Use unique coordinates so no seed cache exists
-            await weatherServiceNoKey.GetWeatherAsync(88.1234, 88.5678);
-        }
-        catch (WeatherServiceException ex)
-        {
-            missingKeyCaught = true;
-            Assert(ex.Message.Contains("WEATHERAPI_KEY") || ex.Message.Contains("key is missing"),
-                "Test 6a: Missing API key produces clear descriptive error without crashing");
-        }
-        Assert(missingKeyCaught, "Test 6b: Missing API key was caught safely");
+            // Temporarily clear process-level key loaded from .env so IConfiguration overrides are isolated
+            Environment.SetEnvironmentVariable("WEATHERAPI_KEY", null);
 
-        // Test invalid key:
-        var mockHttpInvalid = new MockWeatherApiHttpMessageHandler();
-        mockHttpInvalid.AsyncResponseFactory = async req =>
-        {
-            await Task.Yield();
-            return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            // Ensure no leftover disk cache files exist for these isolated error-test coordinates
+            var testCacheDir = Path.Combine(AppContext.BaseDirectory, "App_Data", "cache");
+            foreach (var key in new[] { WeatherService.GetWeatherCacheKey(88.1234, 88.5678), WeatherService.GetWeatherCacheKey(77.1234, 77.5678) })
             {
-                Content = new StringContent(MockWeatherApiHttpMessageHandler.SampleAuthErrorJson, Encoding.UTF8, "application/json")
+                var path = Path.Combine(testCacheDir, $"{key}.json");
+                if (File.Exists(path)) File.Delete(path);
+            }
+
+            // Test missing key:
+            var emptyConfig = new ConfigurationBuilder().Build();
+            var memoryCacheEmpty = new MemoryCache(new MemoryCacheOptions());
+            var weatherServiceNoKey = new WeatherService(new HttpClient(new MockWeatherApiHttpMessageHandler()), memoryCacheEmpty, emptyConfig, NullLogger<WeatherService>.Instance);
+
+            bool missingKeyCaught = false;
+            try
+            {
+                // Use unique coordinates so no seed cache exists
+                await weatherServiceNoKey.GetWeatherAsync(88.1234, 88.5678);
+            }
+            catch (WeatherServiceException ex)
+            {
+                missingKeyCaught = true;
+                Assert(ex.Message.Contains("WEATHERAPI_KEY") || ex.Message.Contains("key is missing"),
+                    "Test 6a: Missing API key produces clear descriptive error without crashing");
+            }
+            Assert(missingKeyCaught, "Test 6b: Missing API key was caught safely");
+
+            // Test invalid key:
+            var mockHttpInvalid = new MockWeatherApiHttpMessageHandler();
+            mockHttpInvalid.AsyncResponseFactory = async req =>
+            {
+                await Task.Yield();
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    Content = new StringContent(MockWeatherApiHttpMessageHandler.SampleAuthErrorJson, Encoding.UTF8, "application/json")
+                };
             };
-        };
-        var invalidConfig = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["WEATHERAPI_KEY"] = "invalid_dummy_key"
-            })
-            .Build();
-        var weatherServiceInvalid = new WeatherService(new HttpClient(mockHttpInvalid), new MemoryCache(new MemoryCacheOptions()), invalidConfig, NullLogger<WeatherService>.Instance);
+            var invalidConfig = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["WEATHERAPI_KEY"] = "invalid_dummy_key"
+                })
+                .Build();
+            var weatherServiceInvalid = new WeatherService(new HttpClient(mockHttpInvalid), new MemoryCache(new MemoryCacheOptions()), invalidConfig, NullLogger<WeatherService>.Instance);
 
-        bool invalidKeyCaught = false;
-        try
-        {
-            await weatherServiceInvalid.GetWeatherAsync(77.1234, 77.5678);
+            bool invalidKeyCaught = false;
+            try
+            {
+                await weatherServiceInvalid.GetWeatherAsync(77.1234, 77.5678);
+            }
+            catch (WeatherServiceException ex)
+            {
+                invalidKeyCaught = true;
+                Assert(ex.Message.Contains("invalid") || ex.Message.Contains("Authentication Error"),
+                    $"Test 6c: Invalid API key produces clear authentication error: '{ex.Message}'");
+            }
+            Assert(invalidKeyCaught, "Test 6d: Invalid API key handled without crashing");
         }
-        catch (WeatherServiceException ex)
+        finally
         {
-            invalidKeyCaught = true;
-            Assert(ex.Message.Contains("invalid") || ex.Message.Contains("Authentication Error"),
-                $"Test 6c: Invalid API key produces clear authentication error: '{ex.Message}'");
+            Environment.SetEnvironmentVariable("WEATHERAPI_KEY", originalWeatherApiKey);
         }
-        Assert(invalidKeyCaught, "Test 6d: Invalid API key handled without crashing");
 
         // ==============================================================================
         // 7. FULL FIVE-PAGE MVC CONTROLLER INTEGRATION & LOCATION SYNCHRONIZATION

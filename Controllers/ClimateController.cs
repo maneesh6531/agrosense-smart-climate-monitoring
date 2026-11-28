@@ -1,9 +1,11 @@
 using ClimateMonitoringSystem.Models;
 using ClimateMonitoringSystem.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ClimateMonitoringSystem.Controllers;
 
+[Authorize]
 public class ClimateController : Controller
 {
     private readonly WeatherService _weather;
